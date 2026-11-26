@@ -1,85 +1,118 @@
 # Job Tracker
 
-Браузерное расширение и дашборд для тех, кто ищет работу. Сохраняет вакансии в один клик, вытаскивает из них навыки, зарплату и формат работы, а затем показывает, насколько вакансия подходит именно тебе и каких навыков чаще всего не хватает.
+A browser extension and a web dashboard for job seekers. Save a job posting in one click; the server extracts the title, company, salary, work format and required skills, then shows how well each posting matches your skills and which skills the market asks for most.
 
-## Зачем
+## Features
 
-Когда откликаешься на десятки вакансий, ссылки теряются, а требования забываются. Job Tracker собирает всё в одном месте и превращает набор вакансий в статистику: что рынок требует чаще всего и чего не хватает тебе.
+- **One-click save** from any job site via a Chrome / Yandex Browser extension.
+- **Structured parsing.** hh.ru postings are fetched through the official hh.ru API; for other sites the page text is parsed by an LLM into JSON.
+- **LLM fallback.** OpenRouter (any OpenAI-compatible API) is the primary provider, GigaChat is used automatically if it fails.
+- **Skill normalization**: `ReactJS`, `React.js` → `React`.
+- **Match score** for every posting: the share of required skills you already have. The table can be sorted by it.
+- **Skill gap statistics**: missing skills ranked by how often postings require them.
+- **Directions**: group postings by track (e.g. Frontend, DevOps, ML) and see statistics per track.
+- **Resume generator** per direction: skills are selected from posting statistics by code, the LLM writes only the headline and the "About me" section. Export to PDF.
+- **Application tracking**: statuses from "saved" to "offer", notes for each posting.
 
-## Возможности
+## Tech stack
 
-- **Сохранение в один клик.** Расширение для Chrome и Яндекс Браузера сохраняет вакансию с любого сайта.
-- **Разбор вакансий.** Для hh.ru используется официальный API, для остальных сайтов текст страницы разбирает LLM: должность, компания, зарплата, формат, хард- и софт-скиллы.
-- **Совпадение с вакансией.** Процент требований, которые ты закрываешь. По нему можно сортировать таблицу и откликаться сначала туда, где совпадение 80%+.
-- **Пробелы по вакансии.** В карточке видно, какие навыки у тебя есть, а каких не хватает.
-- **Общая статистика пробелов.** Навыки, которых у тебя нет, отсортированные по тому, как часто их требуют.
-- **Трекинг откликов.** Статусы от «сохранена» до «оффер» и заметки к каждой вакансии.
-- **Тёмная тема**, которая включается по настройке системы.
-
-## Скриншоты
-
-## Стек
-
-| Часть | Технологии |
+| Part | Technologies |
 |---|---|
-| Расширение | TypeScript, Chrome Extensions Manifest V3, Vite, SCSS |
-| Дашборд | React, TypeScript, Vite, React Router, TanStack Query, TanStack Table, Recharts, SCSS Modules |
-| Бэкенд | Go, PostgreSQL, pgx, goose |
-| LLM | OpenRouter (основной), GigaChat (запасной) |
-| Инфраструктура | Docker Compose |
-| Качество кода | ESLint, Prettier |
+| Backend | Go 1.24, `net/http`, PostgreSQL 17, pgx, goose (migrations) |
+| Dashboard | React 19, TypeScript, Vite, React Router, TanStack Query, TanStack Table, Recharts, SCSS Modules |
+| Extension | TypeScript, Chrome Extensions Manifest V3, Vite |
+| LLM | OpenRouter (primary), GigaChat (fallback) |
+| Infrastructure | Docker Compose |
 
-## Как это работает
+## How it works
 
-1. На странице вакансии нажимаешь «Сохранить вакансию» в расширении.
-2. Сервер определяет источник: вакансии hh.ru берёт из официального API, для остальных отправляет текст страницы в LLM и получает структурированный JSON.
-3. Навыки нормализуются (`ReactJS`, `React.js` → `React`) и сохраняются в PostgreSQL.
-4. Дашборд показывает таблицу вакансий и считает статистику по твоим навыкам.
+1. You open a job posting and click **Save** in the extension.
+2. The server checks the URL. hh.ru postings are loaded from the hh.ru API; for any other site the page text goes to the LLM.
+3. Skills are normalized and stored in PostgreSQL.
+4. The dashboard shows the postings table, match scores and skill gap statistics.
 
-Если основной LLM-провайдер недоступен или исчерпан лимит, запрос автоматически уходит запасному.
+## Getting started
 
-## Структура репозитория
+Requirements: Docker, Node.js 20+.
 
-```
-job-tracker/
-├── extension/   # браузерное расширение
-├── web/         # дашборд на React
-└── server/      # бэкенд на Go
-```
-
-## Быстрый старт
-
-Нужны Node.js 20+, а для бэкенда ещё Go и Docker.
-
-### Бэкенд
+### 1. Backend
 
 ```bash
-cp server/.env.example server/.env   # впиши свои API-ключи
-docker compose up
+cp server/.env.example server/.env
+# set OPENROUTER_API_KEY and OPENROUTER_MODEL (and/or GIGACHAT_AUTH_KEY)
+docker compose up --build
 ```
 
-## Настройки
+The API runs at http://localhost:8080 (health check: `GET /api/health`). Migrations are applied on startup.
 
-| Переменная | Где | Описание |
+- Without any LLM key the server still starts, but only hh.ru postings can be parsed.
+- GigaChat requires the Russian Trusted Root CA certificate at `server/certs/russian_trusted_root_ca.pem`.
+
+### 2. Dashboard
+
+```bash
+cd web
+npm ci
+cp .env.example .env
+npm run dev
+```
+
+Open http://localhost:5173. With `VITE_USE_MOCKS=true` the dashboard runs on demo data without a backend.
+
+To put your own contacts and education into the generated resume, copy `web/src/pages/Resume/profile.example.ts` to `profile.local.ts`; that file is git-ignored.
+
+### 3. Extension
+
+```bash
+cd extension
+npm ci
+cp .env.example .env
+npm run build
+```
+
+Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select `extension/dist`.
+
+## Configuration
+
+| Variable | Where | Description |
 |---|---|---|
-| `VITE_API_URL` | extension, web | Адрес бэкенда |
-| `VITE_DASHBOARD_URL` | extension | Адрес дашборда |
-| `VITE_USE_MOCKS` | web | `true` — демо-данные без бэкенда |
-| `OPENROUTER_API_KEY` | server | Ключ OpenRouter |
-| `OPENROUTER_MODEL` | server | Модель OpenRouter |
-| `GIGACHAT_AUTH_KEY` | server | Ключ GigaChat (запасной провайдер) |
-| `DATABASE_URL` | server | Строка подключения к PostgreSQL |
+| `DATABASE_URL` | server | PostgreSQL connection string (required) |
+| `PORT` | server | HTTP port, default `8080` |
+| `CORS_ORIGINS` | server | Allowed origins, default `http://localhost:5173` |
+| `OPENROUTER_BASE_URL` | server | OpenAI-compatible API URL, default `https://openrouter.ai/api/v1` |
+| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | server | Primary LLM provider |
+| `GIGACHAT_AUTH_KEY` / `GIGACHAT_SCOPE` / `GIGACHAT_MODEL` / `GIGACHAT_CA_CERT` | server | Fallback LLM provider |
+| `HH_USER_AGENT` | server | User-Agent for the hh.ru API (hh.ru asks for app name and contact) |
+| `VITE_API_URL` | web, extension | Backend URL |
+| `VITE_DASHBOARD_URL` | extension | Dashboard URL |
+| `VITE_USE_MOCKS` | web | `true` — demo data without a backend |
 
 ## API
 
-| Метод | Путь | Описание |
+| Method | Path | Description |
 |---|---|---|
-| `POST` | `/api/vacancies` | Сохранить вакансию |
-| `GET` | `/api/vacancies` | Список вакансий |
-| `GET` | `/api/vacancies/{id}` | Вакансия с навыками |
-| `PATCH` | `/api/vacancies/{id}` | Изменить статус или заметки |
-| `DELETE` | `/api/vacancies/{id}` | Удалить вакансию |
-| `GET` | `/api/skills` | Все навыки из вакансий |
-| `GET` | `/api/skills/me` | Мои навыки |
-| `PUT` | `/api/skills/me` | Обновить мои навыки |
-| `GET` | `/api/stats/gaps` | Статистика пробелов |
+| `GET` | `/api/health` | Health check |
+| `POST` | `/api/vacancies` | Save a posting |
+| `GET` | `/api/vacancies` | List postings |
+| `GET` / `PATCH` / `DELETE` | `/api/vacancies/{id}` | Get, update status/notes, delete |
+| `GET` | `/api/skills` | All skills found in postings |
+| `GET` / `PUT` | `/api/skills/me` | Your skills |
+| `GET` | `/api/stats/gaps` | Skill gap statistics (`?direction=<id>` to filter) |
+| `GET` / `POST` | `/api/directions` | List / create directions |
+| `DELETE` | `/api/directions/{id}` | Delete a direction |
+| `GET` / `PUT` | `/api/resumes/{id}` | Get / save the resume for a direction |
+| `POST` | `/api/resumes/{id}/generate` | Generate a resume with the LLM |
+
+## Project structure
+
+```
+server/      Go backend: handlers, storage, hh.ru client, LLM clients, migrations
+web/         React dashboard
+extension/   Browser extension (Manifest V3)
+```
+
+## Tests
+
+```bash
+cd server && go test ./...
+```
